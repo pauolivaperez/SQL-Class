@@ -1,0 +1,585 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Created on Tue Jul 28 10:07:21 2026
+
+@author: meganlynott
+"""
+
+import pandas as pd
+from sqlalchemy import create_engine
+
+
+db_name = "nyc_housing"
+db_user = "postgres"
+db_password = "Kshme43pearldrive!!"
+db_host = "localhost"
+db_port = "5433"
+
+connection_url = (
+    f"postgresql+psycopg2://{db_user}:{db_password}"
+    f"@{db_host}:{db_port}/{db_name}"
+)
+
+engine = create_engine(connection_url)
+
+with engine.connect() as connection:
+    
+#loading tables 
+
+#borough
+
+    borough_df = pd.DataFrame({
+         "borough_id": [1, 2, 3, 4, 5],
+         "borough_name": [
+        "Manhattan",
+        "Bronx",
+        "Brooklyn",
+        "Queens",
+        "Staten Island"
+    ]
+})
+
+borough_df
+
+borough_df.to_sql(
+    "borough",
+    con=engine,
+    if_exists="append",
+    index=False
+)
+
+
+#demographics upload 
+
+demo_df = pd.read_csv(
+    "/Users/meganlynott/Documents/SQL Summer 2026/nyc_neighborhood_demographics_2020.csv"
+)
+
+demo_df.head()
+
+#neighborhood  
+
+
+borough_lookup = {
+    "Manhattan": 1,
+    "Bronx": 2,
+    "Brooklyn": 3,
+    "Queens": 4,
+    "Staten Island": 5
+}
+
+
+neighborhood_df = demo_df[
+    ["borough", "nta_code", "neighborhood"]
+].copy()
+
+neighborhood_df["borough_id"] = neighborhood_df[
+    "borough"
+].map(borough_lookup)
+
+neighborhood_df = neighborhood_df.rename(
+    columns={
+        "neighborhood": "neighborhood_name"
+    }
+)
+
+neighborhood_df = neighborhood_df[
+    [
+        "borough_id",
+        "nta_code",
+        "neighborhood_name"
+    ]
+]
+
+neighborhood_df.head()
+
+neighborhood_df.to_sql(
+    "neighborhood",
+    con=engine,
+    if_exists="append",
+    index=False
+)
+
+
+
+neighborhood_df.to_sql(
+    "neighborhood",
+    con=engine,
+    if_exists="append",
+    index=False
+)
+
+
+#neighborhood_demographics
+neighborhood_lookup = pd.read_sql(
+    """
+    SELECT neighborhood_id, nta_code
+    FROM neighborhood;
+    """,
+    con=engine
+)
+
+demographics_df = demo_df[
+    [
+        "nta_code",
+        "Pop_20",
+        "HHPop_20",
+        "GQ_20",
+        "InstGQ_20",
+        "AvHHSz_20",
+        "PopU18_20",
+        "Hsp_20",
+        "WNH_20",
+        "BNH_20",
+        "ANH_20",
+        "ONH_20",
+        "NH2pl_20",
+        "HUnits_20",
+        "OcHU_20",
+        "VacHU_20"
+    ]
+].copy()
+
+
+demographics_df = demographics_df.rename(
+    columns={
+        "Pop_20": "total_population",
+        "HHPop_20": "household_population",
+        "GQ_20": "group_quarters_population",
+        "InstGQ_20": "institutional_group_quarters_population",
+        "AvHHSz_20": "average_household_size",
+        "PopU18_20": "population_under_18",
+        "Hsp_20": "hispanic_population",
+        "WNH_20": "white_non_hispanic_population",
+        "BNH_20": "black_non_hispanic_population",
+        "ANH_20": "asian_non_hispanic_population",
+        "ONH_20": "other_non_hispanic_population",
+        "NH2pl_20": "two_or_more_non_hispanic_population",
+        "HUnits_20": "total_housing_units",
+        "OcHU_20": "occupied_housing_units",
+        "VacHU_20": "vacant_housing_units"
+    }
+)
+
+demographics_df["census_year"] = 2020
+
+demographics_df = demographics_df.merge(
+    neighborhood_lookup,
+    on="nta_code",
+    how="left"
+)
+
+demographics_df = demographics_df[
+    [
+        "neighborhood_id",
+        "census_year",
+        "total_population",
+        "household_population",
+        "group_quarters_population",
+        "institutional_group_quarters_population",
+        "average_household_size",
+        "population_under_18",
+        "hispanic_population",
+        "white_non_hispanic_population",
+        "black_non_hispanic_population",
+        "asian_non_hispanic_population",
+        "other_non_hispanic_population",
+        "two_or_more_non_hispanic_population",
+        "total_housing_units",
+        "occupied_housing_units",
+        "vacant_housing_units"
+    ]
+]
+
+demographics_df.head()
+
+demographics_df.to_sql(
+    "neighborhood_demographics",
+    con=engine,
+    if_exists="append",
+    index=False
+)
+
+
+pd.read_sql(
+    """
+    SELECT *
+    FROM neighborhood_demographics
+    ORDER BY neighborhood_id
+    LIMIT 10;
+    """,
+    con=engine
+)
+
+#loading in sales and property data 
+
+sales_df = pd.read_excel(
+    "/Users/meganlynott/Documents/SQL Summer 2026/NYC_Rolling_Sales_Cleaned.xlsx"
+)
+
+sales_df.head()
+
+property_df = sales_df.copy()
+
+property_df = property_df.merge(
+    borough_lookup,
+    left_on="BOROUGH",
+    right_on="borough_id",
+    how="left"
+)
+
+
+#property 
+
+property_df = property_df[
+    [
+        "borough_id",
+        "BLOCK",
+        "LOT",
+        "ADDRESS",
+        "ZIP CODE",
+        "BUILDING CLASS CATEGORY",
+        "TAX CLASS AT PRESENT",
+        "BUILDING CLASS AT PRESENT",
+        "RESIDENTIAL UNITS",
+        "COMMERCIAL UNITS",
+        "TOTAL UNITS",
+        "LAND SQUARE FEET",
+        "GROSS SQUARE FEET",
+        "YEAR BUILT"
+    ]
+].copy()
+
+property_df = property_df.rename(
+    columns={
+        "BLOCK": "block",
+        "LOT": "lot",
+        "ADDRESS": "address",
+        "ZIP CODE": "zip_code",
+        "BUILDING CLASS CATEGORY": "building_class_category",
+        "TAX CLASS AT PRESENT": "tax_class_current",
+        "BUILDING CLASS AT PRESENT": "building_class_current",
+        "RESIDENTIAL UNITS": "residential_units",
+        "COMMERCIAL UNITS": "commercial_units",
+        "TOTAL UNITS": "total_units",
+        "LAND SQUARE FEET": "land_square_feet",
+        "GROSS SQUARE FEET": "gross_square_feet",
+        "YEAR BUILT": "year_built"
+    }
+)
+
+property_unique_df = (
+    property_df
+    .sort_values(
+        ["borough_id", "block", "lot"]
+    )
+    .drop_duplicates(
+        subset=["borough_id", "block", "lot"],
+        keep="first"
+    )
+    .copy()
+)
+
+property_unique_df[
+    [
+        "borough_id",
+        "block",
+        "lot",
+        "building_class_category",
+        "tax_class_current",
+        "building_class_current"
+    ]
+].isna().sum()
+
+property_unique_df.to_sql(
+    "property",
+    con=engine,
+    if_exists="append",
+    index=False
+)
+
+
+#sales table 
+
+property_lookup = pd.read_sql(
+    """
+    SELECT
+        property_id,
+        borough_id,
+        block,
+        lot
+    FROM property;
+    """,
+    con=engine
+)
+
+sale_df = sales_df[
+    [
+        "Unique Key",
+        "BOROUGH",
+        "BLOCK",
+        "LOT",
+        "SALE DATE",
+        "SALE PRICE",
+        "TAX CLASS AT TIME OF SALE",
+        "BUILDING CLASS AT TIME OF SALE"
+    ]
+].copy()
+
+sale_df = sale_df.rename(
+    columns={
+        "Unique Key": "unique_key",
+        "BOROUGH": "borough_id",
+        "BLOCK": "block",
+        "LOT": "lot",
+        "SALE DATE": "sale_date",
+        "SALE PRICE": "sale_price",
+        "TAX CLASS AT TIME OF SALE": "tax_class_at_sale",
+        "BUILDING CLASS AT TIME OF SALE": "building_class_at_sale"
+    }
+)
+
+sale_df = sale_df.merge(
+    property_lookup,
+    on=["borough_id", "block", "lot"],
+    how="left"
+)
+
+sale_df = sale_df[
+    [
+        "property_id",
+        "unique_key",
+        "sale_date",
+        "sale_price",
+        "tax_class_at_sale",
+        "building_class_at_sale"
+    ]
+]
+
+
+sale_df.to_sql(
+    "sale",
+    con=engine,
+    if_exists="append",
+    index=False
+)
+
+
+#creating flagged_sales_df
+
+flagged_sales_df = sale_df.loc[
+    sale_df["sale_price"] <= 0,
+    ["unique_key"]
+].copy()
+
+flagged_sales_df["reason"] = "Sale price is zero or negative"
+flagged_sales_df["created_at"] = pd.Timestamp.now()
+
+flagged_sales_df.head()
+
+flagged_sales_df.to_sql(
+    "flagged_sales",
+    con=engine,
+    if_exists="append",
+    index=False
+)
+
+print("Flagged sales loaded successfully!")
+
+#adding park / green space data set 
+
+parks_df = pd.read_csv(
+    "/Users/meganlynott/Documents/SQL Summer 2026/Parks_Properties.csv",
+    low_memory=False
+)
+
+parks_clean_df = parks_df[
+    [
+        "GISPROPNUM",
+        "SIGNNAME",
+        "BOROUGH",
+        "ACRES",
+        "TYPECATEGORY",
+        "SUBCATEGORY",
+        "ADDRESS",
+        "ZIPCODE",
+        "WATERFRONT",
+        "ACQUISITIONDATE"
+    ]
+].copy()
+
+parks_clean_df = parks_clean_df.rename(
+    columns={
+        "GISPROPNUM": "park_property_number",
+        "SIGNNAME": "park_name",
+        "BOROUGH": "borough_code",
+        "ACRES": "acres",
+        "TYPECATEGORY": "park_type",
+        "SUBCATEGORY": "park_subcategory",
+        "ADDRESS": "address",
+        "ZIPCODE": "zip_code",
+        "WATERFRONT": "waterfront",
+        "ACQUISITIONDATE": "acquisition_date"
+    }
+)
+
+borough_lookup = {
+    "M": 1,
+    "X": 2,
+    "B": 3,
+    "Q": 4,
+    "R": 5
+}
+
+parks_clean_df["borough_id"] = (
+    parks_clean_df["borough_code"]
+    .map(borough_lookup)
+)
+
+parks_clean_df["borough_id"].isna().sum()
+
+parks_clean_df = parks_clean_df.drop(columns=["borough_code"])
+
+green_space_df = parks_clean_df[
+    [
+        "borough_id",
+        "park_property_number",
+        "park_name",
+        "acres",
+        "park_type",
+        "park_subcategory",
+        "waterfront",
+        "acquisition_date"
+    ]
+].copy()
+
+green_space_df["acres"] = pd.to_numeric(
+    green_space_df["acres"],
+    errors="coerce"
+)
+
+green_space_df["acquisition_date"] = pd.to_datetime(
+    green_space_df["acquisition_date"],
+    errors="coerce"
+).dt.date
+
+green_space_df.to_sql(
+    "green_space",
+    con=engine,
+    if_exists="append",
+    index=False
+)
+
+pd.read_sql(
+    """
+    SELECT COUNT(*) AS total_green_spaces
+    FROM green_space;
+    """,
+    con=engine
+)
+
+pd.read_sql(
+    """
+    SELECT
+        green_space_id,
+        borough_id,
+        park_property_number,
+        park_name,
+        acres,
+        park_type,
+        park_subcategory,
+        waterfront,
+        acquisition_date
+    FROM green_space
+    ORDER BY green_space_id
+    LIMIT 10;
+    """,
+    con=engine
+)
+
+pd.read_sql(
+    """
+    SELECT
+        b.borough_name,
+        COUNT(gs.green_space_id) AS green_space_count,
+        ROUND(SUM(gs.acres), 2) AS total_park_acres
+    FROM green_space gs
+    JOIN borough b
+        ON gs.borough_id = b.borough_id
+    GROUP BY b.borough_name
+    ORDER BY total_park_acres DESC;
+    """,
+    con=engine
+)
+
+#subway accessibility data  
+
+import pandas as pd
+
+subway_df = pd.read_csv(
+    "/Users/meganlynott/Documents/SQL Summer 2026/export (2).csv"
+)
+
+subway_clean_df = subway_df[
+    [
+        "Complex ID",
+        "Stop Name",
+        "Borough",
+        "Number Of Stations In Complex",
+        "Daytime Routes",
+        "Structure Type",
+        "Latitude",
+        "Longitude",
+        "ADA"
+    ]
+].copy()
+
+borough_lookup = {
+    "M": 1,
+    "Bx": 2,
+    "Bk": 3,
+    "Q": 4,
+    "SI": 5
+}
+
+subway_clean_df["borough_id"] = (
+    subway_clean_df["borough_name"]
+        .map(borough_lookup)
+)
+
+subway_clean_df = subway_clean_df.drop(
+    columns=["borough_name"]
+)
+
+subway_clean_df = subway_clean_df[
+    [
+        "station_complex_id",
+        "borough_id",
+        "station_name",
+        "stations_in_complex",
+        "subway_lines",
+        "structure_type",
+        "latitude",
+        "longitude",
+        "ada_accessible"
+    ]
+]
+
+subway_clean_df.to_sql(
+    "subway_station",
+    con=engine,
+    if_exists="append",
+    index=False
+)
+
+pd.read_sql(
+    """
+    SELECT COUNT(*) AS total_subway_stations
+    FROM subway_station;
+    """,
+    con=engine
+)
+
+
+
